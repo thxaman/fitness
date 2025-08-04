@@ -70,15 +70,12 @@ class AuthService {
         return { user: null, error: error.message };
       }
       
-      // If in development mode, also save to local storage for easier testing
-      if (process.env.NODE_ENV === 'development' || true) {
-        // Store user data in local storage for demo purposes
-        localStorage.setItem('demoUser', JSON.stringify({
-          email,
-          password,
-          userData
-        }));
-      }
+      // Store user data in local storage for demo purposes (always enabled for easier testing)
+      localStorage.setItem('demoUser', JSON.stringify({
+        email,
+        password,
+        userData
+      }));
       
       return { user: data.user, session: data.session, error: null };
     } catch (error) {
@@ -114,8 +111,8 @@ class AuthService {
         };
       }
       
-      // If Supabase auth failed, check if we have a demo user
-      if (process.env.NODE_ENV === 'development' || true) {
+      // If Supabase auth failed, check if we have a demo user (fallback always enabled)
+      if (true) {
         const demoUserStr = localStorage.getItem('demoUser');
         if (demoUserStr) {
           const demoUser = JSON.parse(demoUserStr);

@@ -1,17 +1,17 @@
 // Configuration file for environment variables
-import dotenv from 'dotenv';
-
-// Load environment variables in Node.js environment
-if (typeof process !== 'undefined') {
-  dotenv.config();
-}
 
 // Get environment variables from the appropriate source
 const getEnvVar = (name) => {
+  // In browser environment, use import.meta.env (Vite)
   if (typeof import.meta !== 'undefined' && import.meta.env) {
     return import.meta.env[name];
   }
-  return process.env[name];
+  // In Node.js environment, use process.env
+  if (typeof process !== 'undefined' && process.env) {
+    return process.env[name];
+  }
+  // Fallback
+  return undefined;
 };
 
 // Export configuration

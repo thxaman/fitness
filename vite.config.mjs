@@ -20,7 +20,20 @@ export default defineConfig({
         entryFileNames: `assets/[name]-[hash]-${Date.now()}.js`,
         chunkFileNames: `assets/[name]-[hash]-${Date.now()}.js`,
         assetFileNames: `assets/[name]-[hash]-${Date.now()}.[ext]`,
-      },
+      }
     },
+    // Suppress warnings about large chunks
+    chunkSizeWarningLimit: 1600,
   },
+  define: {
+    // Define global for browser compatibility
+    global: 'globalThis',
+  },
+  optimizeDeps: {
+    include: [
+      '@aptos-labs/ts-sdk',
+      '@aptos-labs/wallet-adapter-react', 
+      'petra-plugin-wallet-adapter'
+    ]
+  }
 })
