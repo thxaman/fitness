@@ -63,6 +63,57 @@ class SupabaseService {
     if (!this.isInitialized) {
       this.initialize();
     }
+    
+    // If client is still null after initialization, return a mock client to prevent errors
+    if (!this.client) {
+      console.warn('Supabase client not available. Operating in offline mode.');
+      this.offlineMode = true;
+      
+      // Return a mock client that prevents null reference errors
+      return {
+        auth: {
+          getSession: () => Promise.resolve({ data: { session: null }, error: null }),
+          getUser: () => Promise.resolve({ data: { user: null }, error: null }),
+          signUp: () => Promise.resolve({ data: { user: null }, error: new Error('Offline mode') }),
+          signInWithPassword: () => Promise.resolve({ data: { user: null }, error: new Error('Offline mode') }),
+          signOut: () => Promise.resolve({ error: null })
+        },
+        from: (table) => ({
+          select: (columns) => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: new Error('Database offline') }),
+              limit: () => Promise.resolve({ data: [], error: new Error('Database offline') })
+            }),
+            order: () => Promise.resolve({ data: [], error: new Error('Database offline') }),
+            limit: () => Promise.resolve({ data: [], error: new Error('Database offline') }),
+            single: () => Promise.resolve({ data: null, error: new Error('Database offline') }),
+            then: (resolve) => resolve({ data: [], error: new Error('Database offline') })
+          }),
+          insert: (data) => ({
+            select: () => ({
+              single: () => Promise.resolve({ data: null, error: new Error('Database offline') }),
+              then: (resolve) => resolve({ data: null, error: new Error('Database offline') })
+            }),
+            then: (resolve) => resolve({ data: null, error: new Error('Database offline') })
+          }),
+          update: (data) => ({
+            eq: () => ({
+              select: () => ({
+                single: () => Promise.resolve({ data: null, error: new Error('Database offline') }),
+                then: (resolve) => resolve({ data: null, error: new Error('Database offline') })
+              }),
+              then: (resolve) => resolve({ data: null, error: new Error('Database offline') })
+            }),
+            then: (resolve) => resolve({ data: null, error: new Error('Database offline') })
+          }),
+          delete: () => ({
+            eq: () => Promise.resolve({ data: null, error: new Error('Database offline') }),
+            then: (resolve) => resolve({ data: null, error: new Error('Database offline') })
+          })
+        })
+      };
+    }
+    
     return this.client;
   }
 
