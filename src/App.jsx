@@ -22,7 +22,7 @@ const Community = lazy(() => import('./pages/Community'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const PersonalCheckup = lazy(() => import('./pages/PersonalCheckup'))
 const NutritionChatEmbedded = lazy(() => import('./pages/NutritionChatEmbedded'))
-const NFTMint = lazy(() => import('./pages/NFTMint'))
+
 
 // Loading spinner component
 const LoadingSpinner = () => (
@@ -154,7 +154,7 @@ function App() {
                         <Route path="/dashboard" element={<Dashboard />} />
                         <Route path="/checkup" element={<PersonalCheckup />} />
                         <Route path="/profile" element={<Profile />} />
-                        <Route path="/nft-mint" element={<NFTMint />} />
+
                       </Routes>
                     </Suspense>
                     {/* Only load cursor effect on desktop */}

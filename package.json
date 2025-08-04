@@ -9,9 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@aptos-labs/ts-sdk": "^1.29.0",
-    "@aptos-labs/wallet-adapter-react": "^3.8.0",
-    "petra-plugin-wallet-adapter": "^0.4.5",
     "@supabase/supabase-js": "^2.53.0",
     "aos": "^2.3.4",
     "chart.js": "^4.4.8",
