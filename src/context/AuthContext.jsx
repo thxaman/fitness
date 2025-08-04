@@ -21,18 +21,50 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Initialize auth state from localStorage
+  // Initialize auth state from Supabase session
   useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
+    const initializeAuth = async () => {
       try {
-        setUser(JSON.parse(storedUser));
-      } catch (e) {
-        console.error('Error parsing stored user:', e);
-        localStorage.removeItem('user');
+        // Check for existing Supabase session
+        const { session, error } = await authService.getSession();
+        
+        if (error) {
+          console.error('Session error:', error);
+        }
+        
+        if (session?.user) {
+          setUser(session.user);
+          localStorage.setItem('user', JSON.stringify(session.user));
+          
+          // Try to fetch profile
+          try {
+            const { profile: userProfile } = await profileService.getProfile(session.user.id);
+            if (userProfile) {
+              setProfile(userProfile);
+            }
+          } catch (profileError) {
+            console.log('No profile found for user');
+          }
+        } else {
+          // Check localStorage as fallback
+          const storedUser = localStorage.getItem('user');
+          if (storedUser) {
+            try {
+              setUser(JSON.parse(storedUser));
+            } catch (e) {
+              console.error('Error parsing stored user:', e);
+              localStorage.removeItem('user');
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Auth initialization error:', error);
+      } finally {
+        setLoading(false);
       }
-    }
-    setLoading(false);
+    };
+
+    initializeAuth();
   }, []);
 
   // Sign up with email and password

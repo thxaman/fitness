@@ -3,10 +3,17 @@ import supabaseService from './supabase.js';
 class MealsService {
   async getMeals() {
     try {
+      // Get current user
+      const { data: { user }, error: userError } = await supabaseService.getClient().auth.getUser();
+      if (userError || !user) {
+        throw new Error('User not authenticated');
+      }
+
       return await supabaseService.executeQuery(client => 
         client
           .from('meals')
           .select('*')
+          .eq('user_id', user.id)
           .order('created_at', { ascending: false })
       );
     } catch (error) {
@@ -17,10 +24,22 @@ class MealsService {
 
   async addMeal(mealData) {
     try {
+      // Get current user
+      const { data: { user }, error: userError } = await supabaseService.getClient().auth.getUser();
+      if (userError || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      // Add user_id to meal data
+      const mealWithUser = {
+        ...mealData,
+        user_id: user.id
+      };
+
       return await supabaseService.executeQuery(client => 
         client
           .from('meals')
-          .insert([mealData])
+          .insert([mealWithUser])
           .select()
           .single()
       );
@@ -32,11 +51,18 @@ class MealsService {
 
   async updateMeal(id, mealData) {
     try {
+      // Get current user
+      const { data: { user }, error: userError } = await supabaseService.getClient().auth.getUser();
+      if (userError || !user) {
+        throw new Error('User not authenticated');
+      }
+
       return await supabaseService.executeQuery(client => 
         client
           .from('meals')
           .update(mealData)
           .eq('id', id)
+          .eq('user_id', user.id)  // Ensure user can only update their own meals
           .select()
           .single()
       );
@@ -48,11 +74,18 @@ class MealsService {
 
   async deleteMeal(id) {
     try {
+      // Get current user
+      const { data: { user }, error: userError } = await supabaseService.getClient().auth.getUser();
+      if (userError || !user) {
+        throw new Error('User not authenticated');
+      }
+
       await supabaseService.executeQuery(client => 
         client
           .from('meals')
           .delete()
           .eq('id', id)
+          .eq('user_id', user.id)  // Ensure user can only delete their own meals
       );
       return true;
     } catch (error) {
