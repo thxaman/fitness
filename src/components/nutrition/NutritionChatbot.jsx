@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNutrition } from '../../context/NutritionContext';
-import { processNutritionText, generateNutritionAdvice } from '../../services/geminiApi';
+import { processNutritionText, generateNutritionAdvice } from '../../services/groqApi';
 
 const NutritionChatbot = () => {
   const { addMeal } = useNutrition();

@@ -18,6 +18,6 @@ const getEnvVar = (name) => {
 export const config = {
   SUPABASE_URL: getEnvVar('VITE_SUPABASE_URL'),
   SUPABASE_ANON_KEY: getEnvVar('VITE_SUPABASE_ANON_KEY'),
-  GEMINI_API_KEY: getEnvVar('VITE_GEMINI_API_KEY'),
-  GEMINI_API_URL: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent'
+  GROQ_API_KEY: getEnvVar('VITE_GROQ_API_KEY'),
+  GROQ_API_URL: 'https://api.groq.com/openai/v1/chat/completions'
 }; 

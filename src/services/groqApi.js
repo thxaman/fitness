@@ -1,14 +1,18 @@
-// Gemini API Integration
+// Groq API Integration for Nutrition Chatbot
 import { config } from '../config.js';
 
-if (!config.GEMINI_API_KEY) {
-  throw new Error('Gemini API key not found. Please set VITE_GEMINI_API_KEY in your environment variables.');
+if (!config.GROQ_API_KEY) {
+  console.warn('Groq API key not found. Some chatbot features may be limited.');
 }
 
 /**
- * Make a request to the Gemini API with retry logic
+ * Make a request to the Groq API with retry logic
  */
-const callGeminiAPI = async (content, options = { retries: 2, timeout: 10000 }) => {
+const callGroqAPI = async (messages, options = { retries: 2, timeout: 15000 }) => {
+  if (!config.GROQ_API_KEY) {
+    throw new Error('Groq API key not found. Please set VITE_GROQ_API_KEY in your environment variables.');
+  }
+
   let lastError = null;
 
   for (let i = 0; i < options.retries; i++) {
@@ -16,19 +20,19 @@ const callGeminiAPI = async (content, options = { retries: 2, timeout: 10000 }) 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), options.timeout);
 
-      const response = await fetch(`${config.GEMINI_API_URL}?key=${config.GEMINI_API_KEY}`, {
+      const response = await fetch(config.GROQ_API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${config.GROQ_API_KEY}`,
         },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: content }] }],
-          generationConfig: {
-            temperature: 0.3,
-            topK: 1,
-            topP: 0.8,
-            maxOutputTokens: 1000,
-          }
+          model: 'mixtral-8x7b-32768', // Fast and capable model for nutrition
+          messages: messages,
+          temperature: 0.3,
+          max_tokens: 1000,
+          top_p: 0.8,
+          stream: false
         }),
         signal: controller.signal
       });
@@ -37,16 +41,16 @@ const callGeminiAPI = async (content, options = { retries: 2, timeout: 10000 }) 
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(`Gemini API error: ${errorData.error?.message || response.statusText}`);
+        throw new Error(`Groq API error: ${errorData.error?.message || response.statusText}`);
       }
 
       return await response.json();
     } catch (error) {
       lastError = error;
       if (error.name === 'AbortError') {
-        console.warn('Gemini API request timed out, retrying...');
+        console.warn('Groq API request timed out, retrying...');
       } else {
-        console.error('Error calling Gemini API:', error);
+        console.error('Error calling Groq API:', error);
       }
       if (i < options.retries - 1) {
         await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
@@ -58,7 +62,7 @@ const callGeminiAPI = async (content, options = { retries: 2, timeout: 10000 }) 
 };
 
 /**
- * Initialize speech recognition using Gemini API
+ * Initialize speech recognition (placeholder - same as before)
  * @returns {Object} Speech recognition controller
  */
 export const initSpeechRecognition = () => {
@@ -74,16 +78,15 @@ export const initSpeechRecognition = () => {
 };
 
 /**
- * Process text input to extract nutrition information using Gemini
+ * Process text input to extract nutrition information using Groq
  * @param {string} text - User input text about food consumption
  * @returns {Promise<Object>} Extracted nutrition data
  */
 export const processNutritionText = async (text) => {
   try {
-    console.log('Processing nutrition text with Gemini API:', text);
+    console.log('Processing nutrition text with Groq API:', text);
     
-    // First, check if we can use pattern matching for common foods
-    // Basic food recognition patterns with estimated nutritional values
+    // First, check if we can use pattern matching for common foods (same logic as before)
     const foodPatterns = [
       {
         regex: /apple|apples/i,
@@ -165,44 +168,51 @@ export const processNutritionText = async (text) => {
       }
     }
     
-    // If no pattern match, try using Gemini API for more complex foods
+    // If no pattern match, try using Groq API for more complex foods
     try {
-      const prompt = `
-        You are a professional nutritionist with expertise in food composition and nutrition data.
-        Analyze this food description and provide precise nutritional information: "${text}"
-        
-        Requirements:
-        1. Use standard USDA database values when available
-        2. Consider all ingredients and preparation methods
-        3. Use standard serving sizes
-        4. Round to 1 decimal place
-        5. Provide confidence level based on data reliability
-        
-        Respond ONLY with a JSON object in this exact format:
+      const messages = [
         {
-          "foodItem": "Detailed name of the food",
-          "calories": number (total calories),
-          "protein": number (grams of protein),
-          "carbs": number (grams of carbohydrates),
-          "fats": number (grams of fat),
-          "confidence": number (between 0 and 1),
-          "servingSize": "standard serving size used",
-          "notes": "any important notes about the calculation"
+          role: 'system',
+          content: 'You are a professional nutritionist with expertise in food composition and nutrition data.'
+        },
+        {
+          role: 'user',
+          content: `Analyze this food description and provide precise nutritional information: "${text}"
+        
+Requirements:
+1. Use standard USDA database values when available
+2. Consider all ingredients and preparation methods
+3. Use standard serving sizes
+4. Round to 1 decimal place
+5. Provide confidence level based on data reliability
+
+Respond ONLY with a JSON object in this exact format:
+{
+  "foodItem": "Detailed name of the food",
+  "calories": number (total calories),
+  "protein": number (grams of protein),
+  "carbs": number (grams of carbohydrates),
+  "fats": number (grams of fat),
+  "confidence": number (between 0 and 1),
+  "servingSize": "standard serving size used",
+  "notes": "any important notes about the calculation"
+}`
         }
-      `;
+      ];
       
-      const response = await callGeminiAPI(prompt);
-      const jsonMatch = response.candidates[0].content.parts[0].text.match(/\{[\s\S]*\}/);
+      const response = await callGroqAPI(messages);
+      const responseText = response.choices[0].message.content.trim();
+      const jsonMatch = responseText.match(/\{[\s\S]*\}/);
       
       if (jsonMatch) {
         const nutritionData = JSON.parse(jsonMatch[0]);
-        console.log('Gemini API nutrition data:', nutritionData);
+        console.log('Groq API nutrition data:', nutritionData);
         return {
           ...nutritionData,
-          method: 'gemini-api'
+          method: 'groq-api'
         };
       }
-      throw new Error('Invalid response format from Gemini API');
+      throw new Error('Invalid response format from Groq API');
     } catch (apiError) {
       throw apiError;
     }
@@ -213,33 +223,40 @@ export const processNutritionText = async (text) => {
 };
 
 /**
- * Generate nutrition advice using Gemini API
+ * Generate nutrition advice using Groq API
  * @param {string} question - User's nutrition question
  * @returns {Promise<string>} AI-generated response
  */
 export const generateNutritionAdvice = async (question) => {
   try {
-    console.log('Generating nutrition advice with Gemini API for:', question);
+    console.log('Generating nutrition advice with Groq API for:', question);
     
     // Check for specific measurement questions
     const measurementMatch = question.match(/how much (\w+) in (\d+)(?:g|gm|gram|grams)? ?(\w+)/i);
     if (measurementMatch) {
       const [_, nutrient, amount, food] = measurementMatch;
-      const prompt = `
-        You are a nutrition database expert. Provide the exact ${nutrient} content in ${amount}g of ${food}.
+      const messages = [
+        {
+          role: 'system',
+          content: 'You are a nutrition database expert with access to USDA nutrition data.'
+        },
+        {
+          role: 'user',
+          content: `Provide the exact ${nutrient} content in ${amount}g of ${food}.
         
-        Requirements:
-        1. Use official USDA database values
-        2. Provide the answer in a clear, specific format
-        3. Include the exact measurement
-        4. Specify if it's raw/cooked if relevant
-        5. Add any relevant context about the nutrient
-        
-        Format: "${amount}g of [food] contains [X]g of ${nutrient}. [Additional context if relevant]"
-      `;
+Requirements:
+1. Use official USDA database values
+2. Provide the answer in a clear, specific format
+3. Include the exact measurement
+4. Specify if it's raw/cooked if relevant
+5. Add any relevant context about the nutrient
+
+Format: "${amount}g of [food] contains [X]g of ${nutrient}. [Additional context if relevant]"`
+        }
+      ];
       
-      const response = await callGeminiAPI(prompt);
-      return response.candidates[0].content.parts[0].text.trim();
+      const response = await callGroqAPI(messages);
+      return response.choices[0].message.content.trim();
     }
     
     // For general nutrition questions, use the knowledge base first
@@ -275,27 +292,33 @@ export const generateNutritionAdvice = async (question) => {
       }
     }
     
-    // For other questions, use Gemini API
-    const prompt = `
-      You are a certified nutritionist with expertise in diet and nutrition science.
-      Provide a detailed, evidence-based answer to this nutrition question: "${question}"
+    // For other questions, use Groq API
+    const messages = [
+      {
+        role: 'system',
+        content: 'You are a certified nutritionist with expertise in diet and nutrition science.'
+      },
+      {
+        role: 'user',
+        content: `Provide a detailed, evidence-based answer to this nutrition question: "${question}"
 
-      Requirements:
-      1. Be specific and directly address the question
-      2. Include numerical values where relevant
-      3. Base answers on scientific research
-      4. Keep the response clear and actionable
-      5. Maximum length: 150 words
-      6. Format in clear paragraphs
-      7. Include references to scientific sources if applicable
-      8. Acknowledge any limitations or uncertainties
+Requirements:
+1. Be specific and directly address the question
+2. Include numerical values where relevant
+3. Base answers on scientific research
+4. Keep the response clear and actionable
+5. Maximum length: 150 words
+6. Format in clear paragraphs
+7. Include references to scientific sources if applicable
+8. Acknowledge any limitations or uncertainties
 
-      If the question asks for specific measurements, provide exact values.
-      If the question is unclear, ask for clarification.
-    `;
+If the question asks for specific measurements, provide exact values.
+If the question is unclear, ask for clarification.`
+      }
+    ];
     
-    const response = await callGeminiAPI(prompt);
-    const adviceText = response.candidates[0].content.parts[0].text.trim();
+    const response = await callGroqAPI(messages);
+    const adviceText = response.choices[0].message.content.trim();
     
     // Verify response relevance
     if (!adviceText.toLowerCase().includes(question.toLowerCase().split(' ')[0])) {
@@ -313,4 +336,4 @@ export default {
   initSpeechRecognition,
   processNutritionText,
   generateNutritionAdvice
-}; 
+};

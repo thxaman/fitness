@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNutrition } from '../context/NutritionContext';
-import { processNutritionText, generateNutritionAdvice } from '../services/geminiApi';
+import { processNutritionText, generateNutritionAdvice } from '../services/groqApi';
 
 const NutritionChatEmbedded = () => {
   const { addMeal } = useNutrition();

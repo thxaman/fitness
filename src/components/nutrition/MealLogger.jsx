@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNutrition } from '../../context/NutritionContext';
-import { initSpeechRecognition, processNutritionText } from '../../services/geminiApi';
+import { initSpeechRecognition, processNutritionText } from '../../services/groqApi';
 
 // Common foods database for quick-add functionality
 const COMMON_FOODS = [
