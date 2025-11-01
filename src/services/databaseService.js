@@ -1,78 +1,55 @@
-import mongoDBService from './mongodb.js';
+import { config } from '../config.js';
+
+const API_URL = config.BACKEND_URL;
 
 /**
  * Service for database management operations
  */
 class DatabaseService {
-  /**
-   * Initialize the database schema if needed
-   * @returns {Promise<boolean>} True if initialization was performed, false otherwise
-   */
   async initializeDatabase() {
     try {
-      console.log('Checking if database initialization is needed...');
+      console.log('Checking database connection...');
       
-      // First check the connection
       const health = await this.checkDatabaseHealth();
       if (health.status === 'error') {
         console.error('Database connection failed:', health.message);
         return false;
       }
       
-      // Test if we can query the collection
-      const testData = await mongoDBService.find('user', {}, { limit: 1 });
-      
-      console.log('Database already initialized.');
+      console.log('Database initialized successfully');
       return true;
     } catch (error) {
       console.error('Error in database initialization:', error);
       return false;
     }
   }
-  
-  /**
-   * Create database schema (not needed for MongoDB with single collection)
-   * @returns {Promise<boolean>} Success or failure
-   */
+
   async createSchema() {
-    console.log('MongoDB schema creation not required - using flexible schema');
+    console.log('Schema creation handled by backend');
     return true;
   }
   
-  /**
-   * Create sample data for the application
-   * @returns {Promise<boolean>} Success or failure
-   */
   async createSampleData() {
-    try {
-      console.log('Sample data not needed for MongoDB setup');
-      return true;
-    } catch (error) {
-      console.error('Error creating sample data:', error);
-      return false;
-    }
+    console.log('Sample data not needed');
+    return true;
   }
-  
-  /**
-   * Check database health
-   * @returns {Promise<Object>} Database health status
-   */
+
   async checkDatabaseHealth() {
     try {
       const startTime = Date.now();
       
-      // Test MongoDB connection
-      const isConnected = await mongoDBService.testConnection();
-      
-      if (!isConnected) {
-        return {
-          status: 'error',
-          message: 'MongoDB connection failed',
-          responseTime: Date.now() - startTime
-        };
-      }
+      const response = await fetch(`${API_URL}/api/health`);
+      const data = await response.json();
       
       const responseTime = Date.now() - startTime;
+      
+      if (!response.ok || data.status !== 'healthy') {
+        return {
+          status: 'error',
+          message: data.error || 'Backend server unavailable',
+          responseTime
+        };
+      }
       
       return {
         status: 'healthy',
@@ -82,26 +59,17 @@ class DatabaseService {
     } catch (error) {
       return {
         status: 'error',
-        message: error.message || 'Unknown error occurred',
+        message: error.message || 'Cannot connect to backend server',
         responseTime: 0
       };
     }
   }
   
-  /**
-   * Get database connection status
-   * @returns {Promise<boolean>} True if connected, false otherwise
-   */
   async isConnected() {
     const health = await this.checkDatabaseHealth();
     return health.status === 'healthy';
   }
   
-  /**
-   * Get a fallback or mock data when database is not available
-   * @param {string} type - Type of data to get
-   * @returns {Object} Fallback data
-   */
   getFallbackData(type) {
     switch(type) {
       case 'meals':
@@ -122,6 +90,5 @@ class DatabaseService {
   }
 }
 
-// Create and export a singleton instance
 const databaseService = new DatabaseService();
-export default databaseService; 
+export default databaseService;

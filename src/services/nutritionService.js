@@ -1,322 +1,201 @@
-import mongoDBService from './mongodb.js';
+import { config } from '../config.js';
+
+const API_URL = config.BACKEND_URL;
 
 /**
- * Service for handling nutrition operations with MongoDB
+ * Service for handling nutrition operations with Backend API
  */
 class NutritionService {
-  /**
-   * Get all meals for a user
-   * @param {string} userId - User ID
-   * @param {Object} options - Options for filtering and sorting
-   * @returns {Promise<Object>} List of meals or error
-   */
   async getMeals(userId, options = {}) {
     try {
-      const {
-        limit = 50,
-        offset = 0,
-        sortBy = 'createdAt',
-        sortDesc = true,
-        dateFrom,
-        dateTo
-      } = options;
-
-      // Build query
-      const query = { userId };
+      const params = new URLSearchParams();
+      if (options.limit) params.append('limit', options.limit);
+      if (options.offset) params.append('skip', options.offset);
       
-      // Add date filters if provided
-      if (dateFrom || dateTo) {
-        query.consumed_at = {};
-        if (dateFrom) query.consumed_at.$gte = new Date(dateFrom);
-        if (dateTo) query.consumed_at.$lte = new Date(dateTo);
+      const response = await fetch(`${API_URL}/api/meals/${userId}?${params}`);
+      const data = await response.json();
+      
+      if (!response.ok) {
+        return { meals: [], error: data.detail || 'Failed to fetch meals' };
       }
-
-      const meals = await mongoDBService.find('meal', query, {
-        sort: { [sortBy]: sortDesc ? -1 : 1 },
-        limit,
-        skip: offset
-      });
       
-      return { meals: meals || [], error: null };
+      return { meals: data.meals || [], error: null };
     } catch (error) {
-      console.error('Unexpected error fetching meals:', error);
+      console.error('Error fetching meals:', error);
       return { meals: [], error: error.message };
     }
   }
 
-  /**
-   * Add a new meal
-   * @param {Object} mealData - Meal data to add
-   * @returns {Promise<Object>} Added meal or error
-   */
   async addMeal(mealData) {
     try {
-      if (!mealData.userId && !mealData.user_id) {
-        return { meal: null, error: 'User ID is required' };
+      const response = await fetch(`${API_URL}/api/meals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(mealData),
+      });
+      
+      const data = await response.json();
+      
+      if (!response.ok) {
+        return { meal: null, error: data.detail || 'Failed to add meal' };
       }
       
-      // Ensure nutritional values are numbers
-      const meal = {
-        userId: mealData.userId || mealData.user_id,
-        name: mealData.name,
-        calories: Number(mealData.calories) || 0,
-        protein: Number(mealData.protein) || 0,
-        carbs: Number(mealData.carbs) || 0,
-        fats: Number(mealData.fats) || 0,
-        meal_type: mealData.meal_type || 'snack',
-        consumed_at: mealData.consumed_at || new Date().toISOString()
-      };
-      
-      const addedMeal = await mongoDBService.insertOne('meal', meal);
-      
-      return { meal: addedMeal, error: null };
+      return { meal: data.meal, error: null };
     } catch (error) {
-      console.error('Unexpected error adding meal:', error);
+      console.error('Error adding meal:', error);
       return { meal: null, error: error.message };
     }
   }
 
-  /**
-   * Update an existing meal
-   * @param {string} mealId - ID of the meal to update
-   * @param {Object} mealData - Updated meal data
-   * @returns {Promise<Object>} Updated meal or error
-   */
   async updateMeal(mealId, mealData) {
     try {
-      // Convert nutritional values to numbers
-      const updatedFields = {
-        ...(mealData.name && { name: mealData.name }),
-        ...(mealData.calories !== undefined && { calories: Number(mealData.calories) }),
-        ...(mealData.protein !== undefined && { protein: Number(mealData.protein) }),
-        ...(mealData.carbs !== undefined && { carbs: Number(mealData.carbs) }),
-        ...(mealData.fats !== undefined && { fats: Number(mealData.fats) }),
-        ...(mealData.meal_type && { meal_type: mealData.meal_type })
-      };
+      const response = await fetch(`${API_URL}/api/meals/${mealId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(mealData),
+      });
       
-      const updatedMeal = await mongoDBService.updateOne(
-        'meal',
-        { id: mealId },
-        updatedFields
-      );
+      const data = await response.json();
       
-      return { meal: updatedMeal, error: null };
+      if (!response.ok) {
+        return { meal: null, error: data.detail || 'Failed to update meal' };
+      }
+      
+      return { meal: data.meal, error: null };
     } catch (error) {
-      console.error('Unexpected error updating meal:', error);
+      console.error('Error updating meal:', error);
       return { meal: null, error: error.message };
     }
   }
 
-  /**
-   * Delete a meal
-   * @param {string} mealId - ID of the meal to delete
-   * @returns {Promise<Object>} Success or error
-   */
   async deleteMeal(mealId) {
     try {
-      await mongoDBService.deleteOne('meal', { id: mealId });
+      const response = await fetch(`${API_URL}/api/meals/${mealId}`, {
+        method: 'DELETE',
+      });
+      
+      if (!response.ok) {
+        const data = await response.json();
+        return { error: data.detail || 'Failed to delete meal' };
+      }
+      
       return { error: null };
     } catch (error) {
-      console.error('Unexpected error deleting meal:', error);
+      console.error('Error deleting meal:', error);
       return { error: error.message };
     }
   }
 
-  /**
-   * Get all water logs for a user
-   * @param {string} userId - User ID
-   * @param {Object} options - Options for filtering and sorting
-   * @returns {Promise<Object>} List of water logs or error
-   */
   async getWaterLogs(userId, options = {}) {
     try {
-      const {
-        limit = 50,
-        offset = 0,
-        sortBy = 'createdAt',
-        sortDesc = true,
-        dateFrom,
-        dateTo
-      } = options;
-
-      // Build query
-      const query = { userId };
+      const params = new URLSearchParams();
+      if (options.limit) params.append('limit', options.limit);
       
-      // Add date filters if provided
-      if (dateFrom || dateTo) {
-        query.consumed_at = {};
-        if (dateFrom) query.consumed_at.$gte = new Date(dateFrom);
-        if (dateTo) query.consumed_at.$lte = new Date(dateTo);
+      const response = await fetch(`${API_URL}/api/water-logs/${userId}?${params}`);
+      const data = await response.json();
+      
+      if (!response.ok) {
+        return { logs: [], error: data.detail || 'Failed to fetch water logs' };
       }
-
-      const logs = await mongoDBService.find('water_log', query, {
-        sort: { [sortBy]: sortDesc ? -1 : 1 },
-        limit,
-        skip: offset
-      });
       
-      return { logs: logs || [], error: null };
+      return { logs: data.logs || [], error: null };
     } catch (error) {
-      console.error('Unexpected error fetching water logs:', error);
+      console.error('Error fetching water logs:', error);
       return { logs: [], error: error.message };
     }
   }
 
-  /**
-   * Add a new water log
-   * @param {Object} logData - Water log data to add
-   * @returns {Promise<Object>} Added water log or error
-   */
   async addWaterLog(logData) {
     try {
-      if (!logData.userId && !logData.user_id) {
-        return { log: null, error: 'User ID is required' };
+      const response = await fetch(`${API_URL}/api/water-logs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(logData),
+      });
+      
+      const data = await response.json();
+      
+      if (!response.ok) {
+        return { log: null, error: data.detail || 'Failed to add water log' };
       }
       
-      // Ensure amount is a number
-      const log = {
-        userId: logData.userId || logData.user_id,
-        amount_ml: Number(logData.amount_ml) || 0,
-        consumed_at: logData.consumed_at || new Date().toISOString()
-      };
-      
-      const addedLog = await mongoDBService.insertOne('water_log', log);
-      
-      return { log: addedLog, error: null };
+      return { log: data.log, error: null };
     } catch (error) {
-      console.error('Unexpected error adding water log:', error);
+      console.error('Error adding water log:', error);
       return { log: null, error: error.message };
     }
   }
 
-  /**
-   * Get nutrition goals for a user
-   * @param {string} userId - User ID
-   * @returns {Promise<Object>} Nutrition goals or error
-   */
   async getNutritionGoals(userId) {
     try {
-      const goals = await mongoDBService.findOne('nutrition_goal', { userId });
+      const response = await fetch(`${API_URL}/api/nutrition-goals/${userId}`);
+      const data = await response.json();
       
-      return { goals: goals || null, error: null };
+      if (!response.ok) {
+        return { goals: null, error: data.detail || 'Failed to fetch nutrition goals' };
+      }
+      
+      return { goals: data.goals, error: null };
     } catch (error) {
-      console.error('Unexpected error fetching nutrition goals:', error);
+      console.error('Error fetching nutrition goals:', error);
       return { goals: null, error: error.message };
     }
   }
 
-  /**
-   * Update or create nutrition goals for a user
-   * @param {Object} goalsData - Nutrition goals data
-   * @returns {Promise<Object>} Updated goals or error
-   */
   async updateNutritionGoals(goalsData) {
     try {
-      const userId = goalsData.userId || goalsData.user_id;
-      if (!userId) {
-        return { goals: null, error: 'User ID is required' };
+      const response = await fetch(`${API_URL}/api/nutrition-goals`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(goalsData),
+      });
+      
+      const data = await response.json();
+      
+      if (!response.ok) {
+        return { goals: null, error: data.detail || 'Failed to update nutrition goals' };
       }
       
-      // Ensure nutritional values are numbers
-      const goals = {
-        calories: Number(goalsData.calories) || 0,
-        protein: Number(goalsData.protein) || 0,
-        carbs: Number(goalsData.carbs) || 0,
-        fats: Number(goalsData.fats) || 0,
-        water_ml: Number(goalsData.water_ml) || 0
-      };
-      
-      // Check if goals exist
-      const existingGoals = await mongoDBService.findOne('nutrition_goal', { userId });
-      
-      let updatedGoals;
-      if (existingGoals) {
-        updatedGoals = await mongoDBService.updateOne(
-          'nutrition_goal',
-          { userId },
-          goals
-        );
-      } else {
-        updatedGoals = await mongoDBService.insertOne('nutrition_goal', {
-          userId,
-          ...goals
-        });
-      }
-      
-      return { goals: updatedGoals, error: null };
+      return { goals: data.goals, error: null };
     } catch (error) {
-      console.error('Unexpected error updating nutrition goals:', error);
+      console.error('Error updating nutrition goals:', error);
       return { goals: null, error: error.message };
     }
   }
 
-  /**
-   * Get user preferences
-   * @param {string} userId - User ID
-   * @returns {Promise<Object>} User preferences or error
-   */
   async getUserPreferences(userId) {
     try {
-      const preferences = await mongoDBService.findOne('preference', { userId });
-      
-      return { preferences: preferences || null, error: null };
+      // Not implemented yet, return defaults
+      return { 
+        preferences: {
+          theme: 'light',
+          notifications_enabled: true,
+          water_reminder_interval: 60
+        }, 
+        error: null 
+      };
     } catch (error) {
-      console.error('Unexpected error fetching user preferences:', error);
+      console.error('Error fetching user preferences:', error);
       return { preferences: null, error: error.message };
     }
   }
 
-  /**
-   * Update user preferences
-   * @param {Object} preferencesData - User preferences data
-   * @returns {Promise<Object>} Updated preferences or error
-   */
   async updateUserPreferences(preferencesData) {
     try {
-      const userId = preferencesData.userId || preferencesData.user_id;
-      if (!userId) {
-        return { preferences: null, error: 'User ID is required' };
-      }
-      
-      // Check if preferences exist
-      const existingPrefs = await mongoDBService.findOne('preference', { userId });
-      
-      let updatedPrefs;
-      if (existingPrefs) {
-        updatedPrefs = await mongoDBService.updateOne(
-          'preference',
-          { userId },
-          preferencesData
-        );
-      } else {
-        updatedPrefs = await mongoDBService.insertOne('preference', {
-          userId,
-          ...preferencesData
-        });
-      }
-      
-      return { preferences: updatedPrefs, error: null };
+      // Not implemented yet
+      return { preferences: preferencesData, error: null };
     } catch (error) {
-      console.error('Unexpected error updating user preferences:', error);
+      console.error('Error updating user preferences:', error);
       return { preferences: null, error: error.message };
     }
   }
 
-  /**
-   * Get daily nutrition summary
-   * @param {string} userId - User ID
-   * @param {string} date - Date to get summary for (YYYY-MM-DD)
-   * @returns {Promise<Object>} Nutrition summary or error
-   */
   async getDailyNutritionSummary(userId, date) {
     try {
-      // Get meals for the specified date
-      const startDate = `${date}T00:00:00.000Z`;
-      const endDate = `${date}T23:59:59.999Z`;
-      
+      // Get meals and water logs for the date
       const [mealsResult, waterResult] = await Promise.all([
-        this.getMeals(userId, { dateFrom: startDate, dateTo: endDate }),
-        this.getWaterLogs(userId, { dateFrom: startDate, dateTo: endDate })
+        this.getMeals(userId),
+        this.getWaterLogs(userId)
       ]);
       
       if (mealsResult.error) {
@@ -327,6 +206,18 @@ class NutritionService {
         return { summary: null, error: waterResult.error };
       }
       
+      // Filter by date
+      const targetDate = new Date(date).toDateString();
+      const dayMeals = mealsResult.meals.filter(meal => {
+        const mealDate = new Date(meal.consumed_at || meal.createdAt).toDateString();
+        return mealDate === targetDate;
+      });
+      
+      const dayWater = waterResult.logs.filter(log => {
+        const logDate = new Date(log.consumed_at || log.createdAt).toDateString();
+        return logDate === targetDate;
+      });
+      
       // Calculate totals
       const summary = {
         calories: 0,
@@ -334,29 +225,28 @@ class NutritionService {
         carbs: 0,
         fats: 0,
         waterMl: 0,
-        meals: mealsResult.meals.length,
+        meals: dayMeals.length,
         date
       };
       
-      mealsResult.meals.forEach(meal => {
+      dayMeals.forEach(meal => {
         summary.calories += Number(meal.calories) || 0;
         summary.protein += Number(meal.protein) || 0;
         summary.carbs += Number(meal.carbs) || 0;
         summary.fats += Number(meal.fats) || 0;
       });
       
-      waterResult.logs.forEach(log => {
+      dayWater.forEach(log => {
         summary.waterMl += Number(log.amount_ml) || 0;
       });
       
       return { summary, error: null };
     } catch (error) {
-      console.error('Unexpected error getting daily nutrition summary:', error);
+      console.error('Error getting daily nutrition summary:', error);
       return { summary: null, error: error.message };
     }
   }
 }
 
-// Create and export a singleton instance
 const nutritionService = new NutritionService();
 export default nutritionService;
