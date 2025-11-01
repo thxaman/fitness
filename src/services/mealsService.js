@@ -1,21 +1,20 @@
-import supabaseService from './supabase.js';
+import mongoDBService from './mongodb.js';
+import authService from './authService.js';
 
 class MealsService {
   async getMeals() {
     try {
-      // Get current user
-      const { data: { user }, error: userError } = await supabaseService.getClient().auth.getUser();
-      if (userError || !user) {
+      // Get current user from localStorage
+      const { user } = await authService.getUser();
+      if (!user) {
         throw new Error('User not authenticated');
       }
 
-      return await supabaseService.executeQuery(client => 
-        client
-          .from('meals')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-      );
+      const meals = await mongoDBService.find('meal', { userId: user.id }, {
+        sort: { createdAt: -1 }
+      });
+      
+      return meals;
     } catch (error) {
       console.error('Error fetching meals:', error);
       throw error;
@@ -25,24 +24,20 @@ class MealsService {
   async addMeal(mealData) {
     try {
       // Get current user
-      const { data: { user }, error: userError } = await supabaseService.getClient().auth.getUser();
-      if (userError || !user) {
+      const { user } = await authService.getUser();
+      if (!user) {
         throw new Error('User not authenticated');
       }
 
       // Add user_id to meal data
       const mealWithUser = {
         ...mealData,
-        user_id: user.id
+        userId: user.id,
+        consumed_at: mealData.consumed_at || new Date().toISOString()
       };
 
-      return await supabaseService.executeQuery(client => 
-        client
-          .from('meals')
-          .insert([mealWithUser])
-          .select()
-          .single()
-      );
+      const meal = await mongoDBService.insertOne('meal', mealWithUser);
+      return meal;
     } catch (error) {
       console.error('Error adding meal:', error);
       throw error;
@@ -52,20 +47,18 @@ class MealsService {
   async updateMeal(id, mealData) {
     try {
       // Get current user
-      const { data: { user }, error: userError } = await supabaseService.getClient().auth.getUser();
-      if (userError || !user) {
+      const { user } = await authService.getUser();
+      if (!user) {
         throw new Error('User not authenticated');
       }
 
-      return await supabaseService.executeQuery(client => 
-        client
-          .from('meals')
-          .update(mealData)
-          .eq('id', id)
-          .eq('user_id', user.id)  // Ensure user can only update their own meals
-          .select()
-          .single()
+      const updatedMeal = await mongoDBService.updateOne(
+        'meal',
+        { id, userId: user.id },
+        mealData
       );
+      
+      return updatedMeal;
     } catch (error) {
       console.error('Error updating meal:', error);
       throw error;
@@ -75,19 +68,17 @@ class MealsService {
   async deleteMeal(id) {
     try {
       // Get current user
-      const { data: { user }, error: userError } = await supabaseService.getClient().auth.getUser();
-      if (userError || !user) {
+      const { user } = await authService.getUser();
+      if (!user) {
         throw new Error('User not authenticated');
       }
 
-      await supabaseService.executeQuery(client => 
-        client
-          .from('meals')
-          .delete()
-          .eq('id', id)
-          .eq('user_id', user.id)  // Ensure user can only delete their own meals
-      );
-      return true;
+      const deleted = await mongoDBService.deleteOne('meal', {
+        id,
+        userId: user.id
+      });
+      
+      return deleted;
     } catch (error) {
       console.error('Error deleting meal:', error);
       throw error;
@@ -96,9 +87,9 @@ class MealsService {
 
   // Test database connection
   async testConnection() {
-    return await supabaseService.testConnection();
+    return await mongoDBService.testConnection();
   }
 }
 
 const mealsService = new MealsService();
-export default mealsService; 
+export default mealsService;

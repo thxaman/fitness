@@ -1,147 +1,115 @@
-import supabaseService from './supabase.js';
+import mongoDBService from './mongodb.js';
+import authService from './authService.js';
 
-/**
- * Service for handling user profile operations with Supabase
- */
 class ProfileService {
   /**
-   * Get a user's profile
+   * Get user profile
    * @param {string} userId - User ID
-   * @returns {Promise<Object>} User profile or error
+   * @returns {Promise<Object>} User profile
    */
   async getProfile(userId) {
     try {
-      const client = supabaseService.getClient();
+      const profile = await mongoDBService.findOne('profile', { userId });
       
-      const { data, error } = await client
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .single();
+      if (!profile) {
+        return { profile: null, error: 'Profile not found' };
+      }
       
-      if (error) throw error;
-      
-      return data;
+      return { profile, error: null };
     } catch (error) {
-      console.error('Get profile error:', error);
-      return null;
+      console.error('Error getting profile:', error);
+      return { profile: null, error: error.message };
     }
   }
 
   /**
-   * Update a user's profile
+   * Update user profile
    * @param {string} userId - User ID
    * @param {Object} profileData - Profile data to update
-   * @returns {Promise<Object>} Updated profile or error
+   * @returns {Promise<Object>} Updated profile
    */
   async updateProfile(userId, profileData) {
     try {
-      const client = supabaseService.getClient();
+      // Check if profile exists
+      const existingProfile = await mongoDBService.findOne('profile', { userId });
       
-      const { data, error } = await client
-        .from('profiles')
-        .update(profileData)
-        .eq('id', userId)
-        .select()
-        .single();
+      if (!existingProfile) {
+        // Create new profile if doesn't exist
+        const newProfile = await mongoDBService.insertOne('profile', {
+          userId,
+          ...profileData
+        });
+        return { profile: newProfile, error: null };
+      }
       
-      if (error) throw error;
+      // Update existing profile
+      const updatedProfile = await mongoDBService.updateOne(
+        'profile',
+        { userId },
+        profileData
+      );
       
-      return data;
+      return { profile: updatedProfile, error: null };
     } catch (error) {
-      console.error('Update profile error:', error);
-      throw error;
+      console.error('Error updating profile:', error);
+      return { profile: null, error: error.message };
     }
   }
 
   /**
-   * Create a new user profile
-   * @param {Object} profileData - Profile data to create
-   * @returns {Promise<Object>} Created profile or error
-   */
-  async createProfile(profileData) {
-    try {
-      const client = supabaseService.getClient();
-      
-      const { data, error } = await client
-        .from('profiles')
-        .insert([profileData])
-        .select()
-        .single();
-      
-      if (error) throw error;
-      
-      return data;
-    } catch (error) {
-      console.error('Create profile error:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Upload a profile avatar
+   * Upload avatar (simplified - just stores URL)
    * @param {string} userId - User ID
-   * @param {File} file - Image file to upload
-   * @returns {Promise<string>} Uploaded avatar URL or error
+   * @param {File} file - Avatar file
+   * @returns {Promise<Object>} Avatar URL
    */
   async uploadAvatar(userId, file) {
     try {
-      const client = supabaseService.getClient();
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${userId}-${Math.random().toString(36).substring(2)}.${fileExt}`;
-      const filePath = `avatars/${fileName}`;
+      // In a real app, you would upload to a storage service
+      // For now, we'll use a data URL or placeholder
+      const reader = new FileReader();
       
-      const { error: uploadError } = await client
-        .storage
-        .from('avatars')
-        .upload(filePath, file);
-      
-      if (uploadError) throw uploadError;
-      
-      const { data: urlData } = client
-        .storage
-        .from('avatars')
-        .getPublicUrl(filePath);
-      
-      // Update profile with new avatar URL
-      await this.updateProfile(userId, {
-        avatar_url: urlData.publicUrl
+      return new Promise((resolve, reject) => {
+        reader.onload = async (e) => {
+          const dataUrl = e.target.result;
+          
+          // Update profile with avatar URL
+          await mongoDBService.updateOne(
+            'profile',
+            { userId },
+            { avatar_url: dataUrl }
+          );
+          
+          resolve({ url: dataUrl, error: null });
+        };
+        
+        reader.onerror = (error) => {
+          reject({ url: null, error: error.message });
+        };
+        
+        reader.readAsDataURL(file);
       });
-      
-      return urlData.publicUrl;
     } catch (error) {
-      console.error('Upload avatar error:', error);
-      throw error;
+      console.error('Error uploading avatar:', error);
+      return { url: null, error: error.message };
     }
   }
 
   /**
-   * Get user stats
+   * Delete user profile
    * @param {string} userId - User ID
-   * @returns {Promise<Object>} User stats or error
+   * @returns {Promise<Object>} Deletion result
    */
-  async getUserStats(userId) {
+  async deleteProfile(userId) {
     try {
-      // This would typically involve multiple queries to different tables
-      // For now, we'll return mock data
+      const deleted = await mongoDBService.deleteOne('profile', { userId });
       
-      return {
-        stats: {
-          totalMeals: 0,
-          totalWorkouts: 0,
-          streakDays: 0,
-          achievements: 0,
-          points: 0
-        },
-        error: null
-      };
+      return { success: deleted, error: null };
     } catch (error) {
-      console.error('Unexpected error getting user stats:', error);
-      return { stats: null, error: error.message };
+      console.error('Error deleting profile:', error);
+      return { success: false, error: error.message };
     }
   }
 }
 
-// Create and export a singleton instance
 const profileService = new ProfileService();
-export default profileService; 
+export default profileService;
