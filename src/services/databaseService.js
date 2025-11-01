@@ -61,30 +61,15 @@ class DatabaseService {
     try {
       const startTime = Date.now();
       
-      // Get the client
-      const client = supabaseService.getClient();
+      // Test MongoDB connection
+      const isConnected = await mongoDBService.testConnection();
       
-      // Perform a simple query to check database connectivity
-      const { error } = await client.rpc('get_service_status');
-      
-      if (error) {
-        // Try a different query if RPC not available
-        const { error: secondError } = await client
-          .from('meals')
-          .select('count');
-        
-        if (secondError) {
-          // One more attempt with a simple query
-          const { error: finalError } = await client.auth.getSession();
-          
-          if (finalError) {
-            return {
-              status: 'error',
-              message: finalError.message,
-              responseTime: Date.now() - startTime
-            };
-          }
-        }
+      if (!isConnected) {
+        return {
+          status: 'error',
+          message: 'MongoDB connection failed',
+          responseTime: Date.now() - startTime
+        };
       }
       
       const responseTime = Date.now() - startTime;
