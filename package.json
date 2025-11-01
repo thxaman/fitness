@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.53.0",
     "aos": "^2.3.4",
     "bcrypt": "^6.0.0",
     "chart.js": "^4.4.8",
