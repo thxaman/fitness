@@ -96,11 +96,10 @@ function App() {
     const connectionCheck = async () => {
       if (offlineMode) {
         try {
-          const isConnected = await mongoDBService.testConnection()
+          const isConnected = await databaseService.isConnected()
           if (isConnected) {
             setOfflineMode(false)
             setDbError(null)
-            // Replace toast with console log
             console.log('Connection restored!')
           }
         } catch (error) {
