@@ -28,12 +28,5 @@ export default defineConfig({
   define: {
     // Define global for browser compatibility
     global: 'globalThis',
-  },
-  optimizeDeps: {
-    include: [
-      '@aptos-labs/ts-sdk',
-      '@aptos-labs/wallet-adapter-react', 
-      'petra-plugin-wallet-adapter'
-    ]
   }
 })
