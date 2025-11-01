@@ -171,7 +171,7 @@ function App() {
                     className="ml-2 bg-white text-red-500 px-2 py-1 rounded text-xs"
                     onClick={async () => {
                       try {
-                        const isConnected = await supabaseService.testConnection()
+                        const isConnected = await mongoDBService.testConnection()
                         if (isConnected) {
                           setOfflineMode(false)
                           setDbError(null)
