@@ -169,19 +169,16 @@ function App() {
                     className="ml-2 bg-white text-red-500 px-2 py-1 rounded text-xs"
                     onClick={async () => {
                       try {
-                        const isConnected = await mongoDBService.testConnection()
+                        const isConnected = await databaseService.isConnected()
                         if (isConnected) {
                           setOfflineMode(false)
                           setDbError(null)
-                          // Replace toast with console log
                           console.log('Connection restored!')
                         } else {
-                          // Replace toast with console log
                           console.error('Still unable to connect')
                         }
                       } catch (error) {
                         console.error("Connection retry error:", error);
-                        // Replace toast with console log
                         console.error('Connection error')
                       }
                     }}
