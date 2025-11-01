@@ -97,7 +97,7 @@ function App() {
     const connectionCheck = async () => {
       if (offlineMode) {
         try {
-          const isConnected = await supabaseService.testConnection()
+          const isConnected = await mongoDBService.testConnection()
           if (isConnected) {
             setOfflineMode(false)
             setDbError(null)
