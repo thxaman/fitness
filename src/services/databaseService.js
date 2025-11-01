@@ -1,4 +1,4 @@
-import supabaseService from './supabase.js';
+import mongoDBService from './mongodb.js';
 
 /**
  * Service for database management operations
@@ -19,26 +19,11 @@ class DatabaseService {
         return false;
       }
       
-      // Get the Supabase client
-      const client = supabaseService.getClient();
+      // Test if we can query the collection
+      const testData = await mongoDBService.find('user', {}, { limit: 1 });
       
-      // Check if tables exist
-      const { data, error } = await client
-        .from('meals')
-        .select('id')
-        .limit(1);
-      
-      if (error && error.code === '42P01') {
-        // Table doesn't exist, initialization needed
-        console.log('Database tables not found. Initialization required.');
-        return await this.createSchema();
-      } else if (error) {
-        console.error('Error checking database tables:', error);
-        return false;
-      } else {
-        console.log('Database already initialized.');
-        return true;
-      }
+      console.log('Database already initialized.');
+      return true;
     } catch (error) {
       console.error('Error in database initialization:', error);
       return false;
