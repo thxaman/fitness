@@ -31,41 +31,12 @@ class DatabaseService {
   }
   
   /**
-   * Create database schema
+   * Create database schema (not needed for MongoDB with single collection)
    * @returns {Promise<boolean>} Success or failure
    */
   async createSchema() {
-    console.log('Creating database schema...');
-    
-    try {
-      const client = supabaseService.getClient();
-      
-      // Create meals table
-      const { error: mealsError } = await client.rpc('create_meals_table', {});
-      
-      if (mealsError && mealsError.code !== 'PGRST301') { // Ignore procedure not found
-        console.error('Error creating meals table:', mealsError);
-        return false;
-      }
-      
-      // Create water_intake table
-      const { error: waterError } = await client.rpc('create_water_intake_table', {});
-      
-      if (waterError && waterError.code !== 'PGRST301') { // Ignore procedure not found
-        console.error('Error creating water_intake table:', waterError);
-        return false;
-      }
-      
-      console.log('Schema creation completed successfully.');
-      
-      // Create sample data
-      await this.createSampleData();
-      
-      return true;
-    } catch (error) {
-      console.error('Error creating database schema:', error);
-      return false;
-    }
+    console.log('MongoDB schema creation not required - using flexible schema');
+    return true;
   }
   
   /**
@@ -74,11 +45,7 @@ class DatabaseService {
    */
   async createSampleData() {
     try {
-      console.log('Creating sample data...');
-      
-      // For this demo, we'll just simulate successful data creation
-      console.log('Sample data created successfully.');
-      
+      console.log('Sample data not needed for MongoDB setup');
       return true;
     } catch (error) {
       console.error('Error creating sample data:', error);
