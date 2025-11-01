@@ -36,16 +36,18 @@ console.log('- process.env available:', typeof process !== 'undefined' && !!proc
 
 // Export configuration
 export const config = {
-  SUPABASE_URL: getEnvVar('VITE_SUPABASE_URL'),
-  SUPABASE_ANON_KEY: getEnvVar('VITE_SUPABASE_ANON_KEY'),
+  MONGODB_URL: getEnvVar('VITE_MONGODB_URL'),
+  DB_NAME: getEnvVar('VITE_DB_NAME'),
+  COLLECTION_NAME: getEnvVar('VITE_COLLECTION_NAME'),
   GROQ_API_KEY: getEnvVar('VITE_GROQ_API_KEY'),
   GROQ_API_URL: 'https://api.groq.com/openai/v1/chat/completions'
 };
 
 // Debug final config (without showing sensitive values)
 console.log('📋 Final config:', {
-  SUPABASE_URL: config.SUPABASE_URL ? `${config.SUPABASE_URL.substring(0, 20)}...` : 'MISSING',
-  SUPABASE_ANON_KEY: config.SUPABASE_ANON_KEY ? `${config.SUPABASE_ANON_KEY.substring(0, 20)}...` : 'MISSING',
+  MONGODB_URL: config.MONGODB_URL ? `${config.MONGODB_URL.substring(0, 20)}...` : 'MISSING',
+  DB_NAME: config.DB_NAME || 'MISSING',
+  COLLECTION_NAME: config.COLLECTION_NAME || 'MISSING',
   GROQ_API_KEY: config.GROQ_API_KEY ? `${config.GROQ_API_KEY.substring(0, 20)}...` : 'MISSING',
   GROQ_API_URL: config.GROQ_API_URL
-}); 
+});
