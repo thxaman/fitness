@@ -1,7 +1,7 @@
-import supabase from './supabase';
+import mongoDBService from './mongodb.js';
 
 /**
- * Service for handling nutrition operations with Supabase
+ * Service for handling nutrition operations with MongoDB
  */
 class NutritionService {
   /**
@@ -15,36 +15,29 @@ class NutritionService {
       const {
         limit = 50,
         offset = 0,
-        sortBy = 'created_at',
+        sortBy = 'createdAt',
         sortDesc = true,
         dateFrom,
         dateTo
       } = options;
 
-      let query = supabase
-        .from('meals')
-        .select('*')
-        .eq('user_id', userId)
-        .order(sortBy, { ascending: !sortDesc })
-        .range(offset, offset + limit - 1);
-
+      // Build query
+      const query = { userId };
+      
       // Add date filters if provided
-      if (dateFrom) {
-        query = query.gte('created_at', dateFrom);
-      }
-      
-      if (dateTo) {
-        query = query.lte('created_at', dateTo);
+      if (dateFrom || dateTo) {
+        query.consumed_at = {};
+        if (dateFrom) query.consumed_at.$gte = new Date(dateFrom);
+        if (dateTo) query.consumed_at.$lte = new Date(dateTo);
       }
 
-      const { data, error } = await query;
+      const meals = await mongoDBService.find('meal', query, {
+        sort: { [sortBy]: sortDesc ? -1 : 1 },
+        limit,
+        skip: offset
+      });
       
-      if (error) {
-        console.error('Error fetching meals:', error.message);
-        return { meals: [], error: error.message };
-      }
-      
-      return { meals: data || [], error: null };
+      return { meals: meals || [], error: null };
     } catch (error) {
       console.error('Unexpected error fetching meals:', error);
       return { meals: [], error: error.message };
@@ -58,31 +51,25 @@ class NutritionService {
    */
   async addMeal(mealData) {
     try {
-      if (!mealData.user_id) {
+      if (!mealData.userId && !mealData.user_id) {
         return { meal: null, error: 'User ID is required' };
       }
       
       // Ensure nutritional values are numbers
       const meal = {
-        ...mealData,
+        userId: mealData.userId || mealData.user_id,
+        name: mealData.name,
         calories: Number(mealData.calories) || 0,
         protein: Number(mealData.protein) || 0,
         carbs: Number(mealData.carbs) || 0,
         fats: Number(mealData.fats) || 0,
+        meal_type: mealData.meal_type || 'snack',
         consumed_at: mealData.consumed_at || new Date().toISOString()
       };
       
-      const { data, error } = await supabase
-        .from('meals')
-        .insert([meal])
-        .select();
+      const addedMeal = await mongoDBService.insertOne('meal', meal);
       
-      if (error) {
-        console.error('Error adding meal:', error.message);
-        return { meal: null, error: error.message };
-      }
-      
-      return { meal: data[0] || null, error: null };
+      return { meal: addedMeal, error: null };
     } catch (error) {
       console.error('Unexpected error adding meal:', error);
       return { meal: null, error: error.message };
@@ -98,31 +85,22 @@ class NutritionService {
   async updateMeal(mealId, mealData) {
     try {
       // Convert nutritional values to numbers
-      const updatedMeal = {
-        ...mealData,
-        calories: Number(mealData.calories) || 0,
-        protein: Number(mealData.protein) || 0,
-        carbs: Number(mealData.carbs) || 0,
-        fats: Number(mealData.fats) || 0
+      const updatedFields = {
+        ...(mealData.name && { name: mealData.name }),
+        ...(mealData.calories !== undefined && { calories: Number(mealData.calories) }),
+        ...(mealData.protein !== undefined && { protein: Number(mealData.protein) }),
+        ...(mealData.carbs !== undefined && { carbs: Number(mealData.carbs) }),
+        ...(mealData.fats !== undefined && { fats: Number(mealData.fats) }),
+        ...(mealData.meal_type && { meal_type: mealData.meal_type })
       };
       
-      // Remove fields that should not be updated
-      delete updatedMeal.id;
-      delete updatedMeal.user_id;
-      delete updatedMeal.created_at;
+      const updatedMeal = await mongoDBService.updateOne(
+        'meal',
+        { id: mealId },
+        updatedFields
+      );
       
-      const { data, error } = await supabase
-        .from('meals')
-        .update(updatedMeal)
-        .eq('id', mealId)
-        .select();
-      
-      if (error) {
-        console.error('Error updating meal:', error.message);
-        return { meal: null, error: error.message };
-      }
-      
-      return { meal: data[0] || null, error: null };
+      return { meal: updatedMeal, error: null };
     } catch (error) {
       console.error('Unexpected error updating meal:', error);
       return { meal: null, error: error.message };
@@ -136,16 +114,7 @@ class NutritionService {
    */
   async deleteMeal(mealId) {
     try {
-      const { error } = await supabase
-        .from('meals')
-        .delete()
-        .eq('id', mealId);
-      
-      if (error) {
-        console.error('Error deleting meal:', error.message);
-        return { error: error.message };
-      }
-      
+      await mongoDBService.deleteOne('meal', { id: mealId });
       return { error: null };
     } catch (error) {
       console.error('Unexpected error deleting meal:', error);
@@ -164,36 +133,29 @@ class NutritionService {
       const {
         limit = 50,
         offset = 0,
-        sortBy = 'created_at',
+        sortBy = 'createdAt',
         sortDesc = true,
         dateFrom,
         dateTo
       } = options;
 
-      let query = supabase
-        .from('water_logs')
-        .select('*')
-        .eq('user_id', userId)
-        .order(sortBy, { ascending: !sortDesc })
-        .range(offset, offset + limit - 1);
-
+      // Build query
+      const query = { userId };
+      
       // Add date filters if provided
-      if (dateFrom) {
-        query = query.gte('created_at', dateFrom);
-      }
-      
-      if (dateTo) {
-        query = query.lte('created_at', dateTo);
+      if (dateFrom || dateTo) {
+        query.consumed_at = {};
+        if (dateFrom) query.consumed_at.$gte = new Date(dateFrom);
+        if (dateTo) query.consumed_at.$lte = new Date(dateTo);
       }
 
-      const { data, error } = await query;
+      const logs = await mongoDBService.find('water_log', query, {
+        sort: { [sortBy]: sortDesc ? -1 : 1 },
+        limit,
+        skip: offset
+      });
       
-      if (error) {
-        console.error('Error fetching water logs:', error.message);
-        return { logs: [], error: error.message };
-      }
-      
-      return { logs: data || [], error: null };
+      return { logs: logs || [], error: null };
     } catch (error) {
       console.error('Unexpected error fetching water logs:', error);
       return { logs: [], error: error.message };
@@ -207,28 +169,20 @@ class NutritionService {
    */
   async addWaterLog(logData) {
     try {
-      if (!logData.user_id) {
+      if (!logData.userId && !logData.user_id) {
         return { log: null, error: 'User ID is required' };
       }
       
       // Ensure amount is a number
       const log = {
-        ...logData,
+        userId: logData.userId || logData.user_id,
         amount_ml: Number(logData.amount_ml) || 0,
         consumed_at: logData.consumed_at || new Date().toISOString()
       };
       
-      const { data, error } = await supabase
-        .from('water_logs')
-        .insert([log])
-        .select();
+      const addedLog = await mongoDBService.insertOne('water_log', log);
       
-      if (error) {
-        console.error('Error adding water log:', error.message);
-        return { log: null, error: error.message };
-      }
-      
-      return { log: data[0] || null, error: null };
+      return { log: addedLog, error: null };
     } catch (error) {
       console.error('Unexpected error adding water log:', error);
       return { log: null, error: error.message };
@@ -242,19 +196,9 @@ class NutritionService {
    */
   async getNutritionGoals(userId) {
     try {
-      const { data, error } = await supabase
-        .from('nutrition_goals')
-        .select('*')
-        .eq('user_id', userId)
-        .single();
+      const goals = await mongoDBService.findOne('nutrition_goal', { userId });
       
-      if (error && error.code !== 'PGRST116') {
-        // PGRST116 is "No rows returned" which is expected if no goals are set
-        console.error('Error fetching nutrition goals:', error.message);
-        return { goals: null, error: error.message };
-      }
-      
-      return { goals: data || null, error: null };
+      return { goals: goals || null, error: null };
     } catch (error) {
       console.error('Unexpected error fetching nutrition goals:', error);
       return { goals: null, error: error.message };
@@ -268,13 +212,13 @@ class NutritionService {
    */
   async updateNutritionGoals(goalsData) {
     try {
-      if (!goalsData.user_id) {
+      const userId = goalsData.userId || goalsData.user_id;
+      if (!userId) {
         return { goals: null, error: 'User ID is required' };
       }
       
       // Ensure nutritional values are numbers
       const goals = {
-        ...goalsData,
         calories: Number(goalsData.calories) || 0,
         protein: Number(goalsData.protein) || 0,
         carbs: Number(goalsData.carbs) || 0,
@@ -282,17 +226,24 @@ class NutritionService {
         water_ml: Number(goalsData.water_ml) || 0
       };
       
-      const { data, error } = await supabase
-        .from('nutrition_goals')
-        .upsert(goals)
-        .select();
+      // Check if goals exist
+      const existingGoals = await mongoDBService.findOne('nutrition_goal', { userId });
       
-      if (error) {
-        console.error('Error updating nutrition goals:', error.message);
-        return { goals: null, error: error.message };
+      let updatedGoals;
+      if (existingGoals) {
+        updatedGoals = await mongoDBService.updateOne(
+          'nutrition_goal',
+          { userId },
+          goals
+        );
+      } else {
+        updatedGoals = await mongoDBService.insertOne('nutrition_goal', {
+          userId,
+          ...goals
+        });
       }
       
-      return { goals: data[0] || null, error: null };
+      return { goals: updatedGoals, error: null };
     } catch (error) {
       console.error('Unexpected error updating nutrition goals:', error);
       return { goals: null, error: error.message };
@@ -306,18 +257,9 @@ class NutritionService {
    */
   async getUserPreferences(userId) {
     try {
-      const { data, error } = await supabase
-        .from('user_preferences')
-        .select('*')
-        .eq('user_id', userId)
-        .single();
+      const preferences = await mongoDBService.findOne('preference', { userId });
       
-      if (error && error.code !== 'PGRST116') {
-        console.error('Error fetching user preferences:', error.message);
-        return { preferences: null, error: error.message };
-      }
-      
-      return { preferences: data || null, error: null };
+      return { preferences: preferences || null, error: null };
     } catch (error) {
       console.error('Unexpected error fetching user preferences:', error);
       return { preferences: null, error: error.message };
@@ -331,21 +273,29 @@ class NutritionService {
    */
   async updateUserPreferences(preferencesData) {
     try {
-      if (!preferencesData.user_id) {
+      const userId = preferencesData.userId || preferencesData.user_id;
+      if (!userId) {
         return { preferences: null, error: 'User ID is required' };
       }
       
-      const { data, error } = await supabase
-        .from('user_preferences')
-        .upsert(preferencesData)
-        .select();
+      // Check if preferences exist
+      const existingPrefs = await mongoDBService.findOne('preference', { userId });
       
-      if (error) {
-        console.error('Error updating user preferences:', error.message);
-        return { preferences: null, error: error.message };
+      let updatedPrefs;
+      if (existingPrefs) {
+        updatedPrefs = await mongoDBService.updateOne(
+          'preference',
+          { userId },
+          preferencesData
+        );
+      } else {
+        updatedPrefs = await mongoDBService.insertOne('preference', {
+          userId,
+          ...preferencesData
+        });
       }
       
-      return { preferences: data[0] || null, error: null };
+      return { preferences: updatedPrefs, error: null };
     } catch (error) {
       console.error('Unexpected error updating user preferences:', error);
       return { preferences: null, error: error.message };
@@ -409,4 +359,4 @@ class NutritionService {
 
 // Create and export a singleton instance
 const nutritionService = new NutritionService();
-export default nutritionService; 
+export default nutritionService;
