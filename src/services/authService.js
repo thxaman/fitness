@@ -1,8 +1,9 @@
-import mongoDBService from './mongodb.js';
-import bcrypt from 'bcryptjs';
+import { config } from '../config.js';
+
+const API_URL = config.BACKEND_URL;
 
 /**
- * Service for handling authentication operations with MongoDB
+ * Service for handling authentication operations with Backend API
  */
 class AuthService {
   /**
@@ -57,90 +58,33 @@ class AuthService {
    */
   async signUp(email, password, userData = {}) {
     try {
-      // Check if user already exists
-      const existingUser = await mongoDBService.findOne('user', { email });
-      if (existingUser) {
-        return { user: null, error: 'User with this email already exists' };
-      }
-      
-      // Hash password
-      const hashedPassword = await bcrypt.hash(password, 10);
-      
-      // Create user document
-      const userDoc = await mongoDBService.insertOne('user', {
-        email,
-        password: hashedPassword,
-        metadata: userData,
-        created_at: new Date().toISOString()
+      const response = await fetch(`${API_URL}/api/auth/signup`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          password,
+          username: userData.username,
+          full_name: userData.full_name
+        }),
       });
       
-      // Remove password from returned user object
-      const user = {
-        id: userDoc.id,
-        email: userDoc.email,
-        user_metadata: userDoc.metadata,
-        created_at: userDoc.created_at
-      };
+      const data = await response.json();
       
-      // Create default profile and nutrition goals
-      await this.createUserDefaults(user.id, email, userData);
+      if (!response.ok) {
+        return { user: null, error: data.detail || 'Signup failed' };
+      }
       
       // Store user in localStorage
-      localStorage.setItem('user', JSON.stringify(user));
-      localStorage.setItem('access_token', 'session-token-' + user.id);
+      localStorage.setItem('user', JSON.stringify(data.user));
+      localStorage.setItem('access_token', data.session.access_token);
       
-      const session = {
-        user,
-        access_token: 'session-token-' + user.id
-      };
-      
-      return { user, session, error: null };
+      return { user: data.user, session: data.session, error: null };
     } catch (error) {
       console.error('Error signing up:', error);
       return { user: null, error: error.message };
-    }
-  }
-
-  /**
-   * Create default profile and nutrition goals for new user
-   */
-  async createUserDefaults(userId, email, userData) {
-    try {
-      // Create profile
-      await mongoDBService.insertOne('profile', {
-        userId,
-        username: userData.username || email.split('@')[0],
-        full_name: userData.full_name || '',
-        avatar_url: userData.avatar_url || null,
-        height_cm: null,
-        weight_kg: null,
-        date_of_birth: null,
-        gender: null,
-        activity_level: 'moderate',
-        goal: 'maintain'
-      });
-      
-      // Create default nutrition goals
-      await mongoDBService.insertOne('nutrition_goal', {
-        userId,
-        calories: 2000,
-        protein: 150,
-        carbs: 250,
-        fats: 65,
-        water_ml: 2500
-      });
-      
-      // Create default preferences
-      await mongoDBService.insertOne('preference', {
-        userId,
-        theme: 'light',
-        notifications_enabled: true,
-        water_reminder_interval: 60
-      });
-      
-      console.log('Default user data created successfully');
-    } catch (error) {
-      console.error('Error creating user defaults:', error);
     }
   }
 
@@ -152,38 +96,25 @@ class AuthService {
    */
   async signIn(email, password) {
     try {
-      // Find user by email
-      const userDoc = await mongoDBService.findOne('user', { email });
+      const response = await fetch(`${API_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password }),
+      });
       
-      if (!userDoc) {
-        return { user: null, session: null, error: 'Invalid email or password' };
+      const data = await response.json();
+      
+      if (!response.ok) {
+        return { user: null, session: null, error: data.detail || 'Login failed' };
       }
-      
-      // Verify password
-      const isValidPassword = await bcrypt.compare(password, userDoc.password);
-      
-      if (!isValidPassword) {
-        return { user: null, session: null, error: 'Invalid email or password' };
-      }
-      
-      // Create user object (without password)
-      const user = {
-        id: userDoc.id,
-        email: userDoc.email,
-        user_metadata: userDoc.metadata || {},
-        created_at: userDoc.created_at
-      };
       
       // Store user in localStorage
-      localStorage.setItem('user', JSON.stringify(user));
-      localStorage.setItem('access_token', 'session-token-' + user.id);
+      localStorage.setItem('user', JSON.stringify(data.user));
+      localStorage.setItem('access_token', data.session.access_token);
       
-      const session = {
-        user,
-        access_token: 'session-token-' + user.id
-      };
-      
-      return { user, session, error: null };
+      return { user: data.user, session: data.session, error: null };
     } catch (error) {
       console.error('Error signing in:', error);
       return { user: null, session: null, error: error.message };
@@ -208,23 +139,13 @@ class AuthService {
   }
 
   /**
-   * Send a password reset email (not implemented for simple auth)
+   * Send a password reset email
    * @param {string} email - User's email
    * @returns {Promise<Object>} Result of password reset operation
    */
   async resetPassword(email) {
     try {
-      // For simple auth, we'll just check if user exists
-      const userDoc = await mongoDBService.findOne('user', { email });
-      
-      if (!userDoc) {
-        return { error: 'User not found' };
-      }
-      
-      // In a real application, you would send an email here
-      console.log('Password reset requested for:', email);
-      
-      return { error: null, message: 'Password reset not implemented in simple auth mode' };
+      return { error: null, message: 'Password reset not implemented yet' };
     } catch (error) {
       console.error('Error resetting password:', error);
       return { error: error.message };
@@ -238,23 +159,7 @@ class AuthService {
    */
   async updatePassword(newPassword) {
     try {
-      const { user } = await this.getUser();
-      
-      if (!user) {
-        return { error: 'Not authenticated' };
-      }
-      
-      // Hash new password
-      const hashedPassword = await bcrypt.hash(newPassword, 10);
-      
-      // Update password in database
-      await mongoDBService.updateOne(
-        'user',
-        { email: user.email },
-        { password: hashedPassword }
-      );
-      
-      return { error: null };
+      return { error: 'Password update not implemented yet' };
     } catch (error) {
       console.error('Error updating password:', error);
       return { error: error.message };
@@ -268,30 +173,7 @@ class AuthService {
    */
   async updateEmail(newEmail) {
     try {
-      const { user } = await this.getUser();
-      
-      if (!user) {
-        return { error: 'Not authenticated' };
-      }
-      
-      // Check if new email is already in use
-      const existingUser = await mongoDBService.findOne('user', { email: newEmail });
-      if (existingUser && existingUser.id !== user.id) {
-        return { error: 'Email already in use' };
-      }
-      
-      // Update email in database
-      await mongoDBService.updateOne(
-        'user',
-        { email: user.email },
-        { email: newEmail }
-      );
-      
-      // Update localStorage
-      user.email = newEmail;
-      localStorage.setItem('user', JSON.stringify(user));
-      
-      return { error: null };
+      return { error: 'Email update not implemented yet' };
     } catch (error) {
       console.error('Error updating email:', error);
       return { error: error.message };
@@ -299,23 +181,16 @@ class AuthService {
   }
 
   /**
-   * Set up auth state change listener (simplified for localStorage-based auth)
+   * Set up auth state change listener
    * @param {Function} callback - Function to call when auth state changes
    * @returns {Object} Subscription that can be unsubscribed
    */
   onAuthStateChange(callback) {
-    try {
-      // For simple localStorage auth, we can't really listen to changes
-      // But we can provide a dummy subscription
-      return { 
-        subscription: { 
-          unsubscribe: () => {} 
-        } 
-      };
-    } catch (error) {
-      console.error('Error setting up auth listener:', error);
-      return { subscription: { unsubscribe: () => {} } };
-    }
+    return { 
+      subscription: { 
+        unsubscribe: () => {} 
+      } 
+    };
   }
 }
 

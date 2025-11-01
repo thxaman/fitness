@@ -1,20 +1,25 @@
-import mongoDBService from './mongodb.js';
+import { config } from '../config.js';
 import authService from './authService.js';
+
+const API_URL = config.BACKEND_URL;
 
 class MealsService {
   async getMeals() {
     try {
-      // Get current user from localStorage
+      // Get current user
       const { user } = await authService.getUser();
       if (!user) {
         throw new Error('User not authenticated');
       }
 
-      const meals = await mongoDBService.find('meal', { userId: user.id }, {
-        sort: { createdAt: -1 }
-      });
+      const response = await fetch(`${API_URL}/api/meals/${user.id}`);
+      const data = await response.json();
       
-      return meals;
+      if (!response.ok) {
+        throw new Error(data.detail || 'Failed to fetch meals');
+      }
+      
+      return data.meals;
     } catch (error) {
       console.error('Error fetching meals:', error);
       throw error;
@@ -29,15 +34,24 @@ class MealsService {
         throw new Error('User not authenticated');
       }
 
-      // Add user_id to meal data
-      const mealWithUser = {
-        ...mealData,
-        userId: user.id,
-        consumed_at: mealData.consumed_at || new Date().toISOString()
-      };
-
-      const meal = await mongoDBService.insertOne('meal', mealWithUser);
-      return meal;
+      const response = await fetch(`${API_URL}/api/meals`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...mealData,
+          userId: user.id,
+        }),
+      });
+      
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.detail || 'Failed to add meal');
+      }
+      
+      return data.meal;
     } catch (error) {
       console.error('Error adding meal:', error);
       throw error;
@@ -46,19 +60,21 @@ class MealsService {
 
   async updateMeal(id, mealData) {
     try {
-      // Get current user
-      const { user } = await authService.getUser();
-      if (!user) {
-        throw new Error('User not authenticated');
-      }
-
-      const updatedMeal = await mongoDBService.updateOne(
-        'meal',
-        { id, userId: user.id },
-        mealData
-      );
+      const response = await fetch(`${API_URL}/api/meals/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(mealData),
+      });
       
-      return updatedMeal;
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.detail || 'Failed to update meal');
+      }
+      
+      return data.meal;
     } catch (error) {
       console.error('Error updating meal:', error);
       throw error;
@@ -67,27 +83,29 @@ class MealsService {
 
   async deleteMeal(id) {
     try {
-      // Get current user
-      const { user } = await authService.getUser();
-      if (!user) {
-        throw new Error('User not authenticated');
-      }
-
-      const deleted = await mongoDBService.deleteOne('meal', {
-        id,
-        userId: user.id
+      const response = await fetch(`${API_URL}/api/meals/${id}`, {
+        method: 'DELETE',
       });
       
-      return deleted;
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.detail || 'Failed to delete meal');
+      }
+      
+      return true;
     } catch (error) {
       console.error('Error deleting meal:', error);
       throw error;
     }
   }
 
-  // Test database connection
   async testConnection() {
-    return await mongoDBService.testConnection();
+    try {
+      const response = await fetch(`${API_URL}/api/health`);
+      return response.ok;
+    } catch (error) {
+      return false;
+    }
   }
 }
 
