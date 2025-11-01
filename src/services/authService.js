@@ -1,45 +1,49 @@
-import supabaseService from './supabase.js';
+import mongoDBService from './mongodb.js';
+import bcrypt from 'bcryptjs';
 
 /**
- * Service for handling authentication operations with Supabase
+ * Service for handling authentication operations with MongoDB
  */
 class AuthService {
   /**
-   * Get the current user session
+   * Get the current user session from localStorage
    * @returns {Promise<Object>} The current session or null
    */
   async getSession() {
     try {
-      const { data, error } = await supabaseService.getClient().auth.getSession();
-      
-      if (error) {
-        console.error('Error getting session:', error.message);
-        return { session: null, error: error.message };
+      const userStr = localStorage.getItem('user');
+      if (!userStr) {
+        return { session: null, error: null };
       }
       
-      return { session: data.session, error: null };
+      const user = JSON.parse(userStr);
+      const session = {
+        user,
+        access_token: localStorage.getItem('access_token') || 'session-token'
+      };
+      
+      return { session, error: null };
     } catch (error) {
-      console.error('Unexpected error getting session:', error);
+      console.error('Error getting session:', error.message);
       return { session: null, error: error.message };
     }
   }
 
   /**
-   * Get the current user
+   * Get the current user from localStorage
    * @returns {Promise<Object>} The current user or null
    */
   async getUser() {
     try {
-      const { data, error } = await supabaseService.getClient().auth.getUser();
-      
-      if (error) {
-        console.error('Error getting user:', error.message);
-        return { user: null, error: error.message };
+      const userStr = localStorage.getItem('user');
+      if (!userStr) {
+        return { user: null, error: null };
       }
       
-      return { user: data.user, error: null };
+      const user = JSON.parse(userStr);
+      return { user, error: null };
     } catch (error) {
-      console.error('Unexpected error getting user:', error);
+      console.error('Error getting user:', error.message);
       return { user: null, error: error.message };
     }
   }
@@ -53,34 +57,90 @@ class AuthService {
    */
   async signUp(email, password, userData = {}) {
     try {
-      const client = supabaseService.getClient();
-      
-      // For development/demo, use email auto-confirmation
-      const { data, error } = await client.auth.signUp({
-        email,
-        password,
-        options: {
-          data: userData,
-          emailRedirectTo: window.location.origin + '/login'
-        }
-      });
-      
-      if (error) {
-        console.error('Error signing up:', error.message);
-        return { user: null, error: error.message };
+      // Check if user already exists
+      const existingUser = await mongoDBService.findOne('user', { email });
+      if (existingUser) {
+        return { user: null, error: 'User with this email already exists' };
       }
       
-      // Store user data in local storage for demo purposes (always enabled for easier testing)
-      localStorage.setItem('demoUser', JSON.stringify({
-        email,
-        password,
-        userData
-      }));
+      // Hash password
+      const hashedPassword = await bcrypt.hash(password, 10);
       
-      return { user: data.user, session: data.session, error: null };
+      // Create user document
+      const userDoc = await mongoDBService.insertOne('user', {
+        email,
+        password: hashedPassword,
+        metadata: userData,
+        created_at: new Date().toISOString()
+      });
+      
+      // Remove password from returned user object
+      const user = {
+        id: userDoc.id,
+        email: userDoc.email,
+        user_metadata: userDoc.metadata,
+        created_at: userDoc.created_at
+      };
+      
+      // Create default profile and nutrition goals
+      await this.createUserDefaults(user.id, email, userData);
+      
+      // Store user in localStorage
+      localStorage.setItem('user', JSON.stringify(user));
+      localStorage.setItem('access_token', 'session-token-' + user.id);
+      
+      const session = {
+        user,
+        access_token: 'session-token-' + user.id
+      };
+      
+      return { user, session, error: null };
     } catch (error) {
-      console.error('Unexpected error signing up:', error);
+      console.error('Error signing up:', error);
       return { user: null, error: error.message };
+    }
+  }
+
+  /**
+   * Create default profile and nutrition goals for new user
+   */
+  async createUserDefaults(userId, email, userData) {
+    try {
+      // Create profile
+      await mongoDBService.insertOne('profile', {
+        userId,
+        username: userData.username || email.split('@')[0],
+        full_name: userData.full_name || '',
+        avatar_url: userData.avatar_url || null,
+        height_cm: null,
+        weight_kg: null,
+        date_of_birth: null,
+        gender: null,
+        activity_level: 'moderate',
+        goal: 'maintain'
+      });
+      
+      // Create default nutrition goals
+      await mongoDBService.insertOne('nutrition_goal', {
+        userId,
+        calories: 2000,
+        protein: 150,
+        carbs: 250,
+        fats: 65,
+        water_ml: 2500
+      });
+      
+      // Create default preferences
+      await mongoDBService.insertOne('preference', {
+        userId,
+        theme: 'light',
+        notifications_enabled: true,
+        water_reminder_interval: 60
+      });
+      
+      console.log('Default user data created successfully');
+    } catch (error) {
+      console.error('Error creating user defaults:', error);
     }
   }
 
@@ -92,68 +152,40 @@ class AuthService {
    */
   async signIn(email, password) {
     try {
-      const client = supabaseService.getClient();
+      // Find user by email
+      const userDoc = await mongoDBService.findOne('user', { email });
       
-      // First try Supabase auth
-      const { data, error } = await client.auth.signInWithPassword({
-        email,
-        password
-      });
-      
-      // If successful with Supabase, return the user
-      if (!error && data.user) {
-        // Store user in localStorage
-        localStorage.setItem('user', JSON.stringify(data.user));
-        return { 
-          user: data.user, 
-          session: data.session, 
-          error: null 
-        };
+      if (!userDoc) {
+        return { user: null, session: null, error: 'Invalid email or password' };
       }
       
-      // If Supabase auth failed, check if we have a demo user (fallback always enabled)
-      if (true) {
-        const demoUserStr = localStorage.getItem('demoUser');
-        if (demoUserStr) {
-          const demoUser = JSON.parse(demoUserStr);
-          
-          // Check if credentials match
-          if (demoUser.email === email && demoUser.password === password) {
-            // Create a mock user
-            const mockUser = {
-              id: 'demo-' + Date.now(),
-              email: demoUser.email,
-              user_metadata: demoUser.userData,
-              app_metadata: {},
-              created_at: new Date().toISOString()
-            };
-            
-            // Store user in localStorage
-            localStorage.setItem('user', JSON.stringify(mockUser));
-            
-            return {
-              user: mockUser,
-              session: { access_token: 'demo-token' },
-              error: null
-            };
-          }
-        }
+      // Verify password
+      const isValidPassword = await bcrypt.compare(password, userDoc.password);
+      
+      if (!isValidPassword) {
+        return { user: null, session: null, error: 'Invalid email or password' };
       }
       
-      // If no demo user or credentials don't match, return the original error
-      if (error) {
-        console.error('Error signing in:', error.message);
-        return { user: null, session: null, error: error.message };
-      }
-      
-      // Generic error if neither method worked
-      return { 
-        user: null, 
-        session: null, 
-        error: 'Invalid email or password' 
+      // Create user object (without password)
+      const user = {
+        id: userDoc.id,
+        email: userDoc.email,
+        user_metadata: userDoc.metadata || {},
+        created_at: userDoc.created_at
       };
+      
+      // Store user in localStorage
+      localStorage.setItem('user', JSON.stringify(user));
+      localStorage.setItem('access_token', 'session-token-' + user.id);
+      
+      const session = {
+        user,
+        access_token: 'session-token-' + user.id
+      };
+      
+      return { user, session, error: null };
     } catch (error) {
-      console.error('Unexpected error signing in:', error);
+      console.error('Error signing in:', error);
       return { user: null, session: null, error: error.message };
     }
   }
@@ -166,40 +198,35 @@ class AuthService {
     try {
       // Remove user from localStorage
       localStorage.removeItem('user');
-      
-      const client = supabaseService.getClient();
-      const { error } = await client.auth.signOut();
-      
-      if (error) {
-        console.error('Error signing out:', error.message);
-        return { error: error.message };
-      }
+      localStorage.removeItem('access_token');
       
       return { error: null };
     } catch (error) {
-      console.error('Unexpected error signing out:', error);
+      console.error('Error signing out:', error);
       return { error: error.message };
     }
   }
 
   /**
-   * Send a password reset email
+   * Send a password reset email (not implemented for simple auth)
    * @param {string} email - User's email
    * @returns {Promise<Object>} Result of password reset operation
    */
   async resetPassword(email) {
     try {
-      const client = supabaseService.getClient();
-      const { error } = await client.auth.resetPasswordForEmail(email);
+      // For simple auth, we'll just check if user exists
+      const userDoc = await mongoDBService.findOne('user', { email });
       
-      if (error) {
-        console.error('Error resetting password:', error.message);
-        return { error: error.message };
+      if (!userDoc) {
+        return { error: 'User not found' };
       }
       
-      return { error: null };
+      // In a real application, you would send an email here
+      console.log('Password reset requested for:', email);
+      
+      return { error: null, message: 'Password reset not implemented in simple auth mode' };
     } catch (error) {
-      console.error('Unexpected error resetting password:', error);
+      console.error('Error resetting password:', error);
       return { error: error.message };
     }
   }
@@ -211,18 +238,25 @@ class AuthService {
    */
   async updatePassword(newPassword) {
     try {
-      const { error } = await supabaseService.getClient().auth.updateUser({
-        password: newPassword
-      });
+      const { user } = await this.getUser();
       
-      if (error) {
-        console.error('Error updating password:', error.message);
-        return { error: error.message };
+      if (!user) {
+        return { error: 'Not authenticated' };
       }
+      
+      // Hash new password
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      
+      // Update password in database
+      await mongoDBService.updateOne(
+        'user',
+        { email: user.email },
+        { password: hashedPassword }
+      );
       
       return { error: null };
     } catch (error) {
-      console.error('Unexpected error updating password:', error);
+      console.error('Error updating password:', error);
       return { error: error.message };
     }
   }
@@ -234,34 +268,50 @@ class AuthService {
    */
   async updateEmail(newEmail) {
     try {
-      const { error } = await supabaseService.getClient().auth.updateUser({
-        email: newEmail
-      });
+      const { user } = await this.getUser();
       
-      if (error) {
-        console.error('Error updating email:', error.message);
-        return { error: error.message };
+      if (!user) {
+        return { error: 'Not authenticated' };
       }
+      
+      // Check if new email is already in use
+      const existingUser = await mongoDBService.findOne('user', { email: newEmail });
+      if (existingUser && existingUser.id !== user.id) {
+        return { error: 'Email already in use' };
+      }
+      
+      // Update email in database
+      await mongoDBService.updateOne(
+        'user',
+        { email: user.email },
+        { email: newEmail }
+      );
+      
+      // Update localStorage
+      user.email = newEmail;
+      localStorage.setItem('user', JSON.stringify(user));
       
       return { error: null };
     } catch (error) {
-      console.error('Unexpected error updating email:', error);
+      console.error('Error updating email:', error);
       return { error: error.message };
     }
   }
 
   /**
-   * Set up auth state change listener
+   * Set up auth state change listener (simplified for localStorage-based auth)
    * @param {Function} callback - Function to call when auth state changes
    * @returns {Object} Subscription that can be unsubscribed
    */
   onAuthStateChange(callback) {
     try {
-      const { data } = supabaseService.getClient().auth.onAuthStateChange((event, session) => {
-        callback(event, session);
-      });
-      
-      return { subscription: data.subscription };
+      // For simple localStorage auth, we can't really listen to changes
+      // But we can provide a dummy subscription
+      return { 
+        subscription: { 
+          unsubscribe: () => {} 
+        } 
+      };
     } catch (error) {
       console.error('Error setting up auth listener:', error);
       return { subscription: { unsubscribe: () => {} } };
@@ -271,4 +321,4 @@ class AuthService {
 
 // Create and export a singleton instance
 const authService = new AuthService();
-export default authService; 
+export default authService;
